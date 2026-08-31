@@ -117,8 +117,22 @@ CLIENTS = {
         "referer": "https://www.youtube.com/",
 
     },
-
+    "ANDROID_VR": {
+        "clientName": "ANDROID_VR",
+        "clientVersion": "1.65.10",
+        "apiKey": ANDROID_API_KEY,
+        "userAgent": "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12; en_US; Quest 3 Build/Q3-OMTN) gzip",
+        "androidSdkVersion": 32,
+    },
+    "VISIONOS": {
+        "clientName": "VISIONOS",
+        "clientVersion": "1.02",
+        "apiKey": IOS_API_KEY,
+        "userAgent": "com.google.ios.youtube.visionos/1.02 (iPhone16,2; U; CPU iOS 17_5_1 like Mac OS X)",
+        "deviceModel": "iPhone16,2",
+    },
 }
+
 
 
 
@@ -155,6 +169,7 @@ SEARCH_CLIENT = "WEB"
 
 
 PLAYER_CLIENT = "IOS"
+PLAYER_CLIENTS = ("VISIONOS", "ANDROID_VR", "ANDROID", "IOS", "WEB")
 
 
 

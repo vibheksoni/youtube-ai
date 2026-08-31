@@ -32,7 +32,7 @@ from curl_cffi import CurlOpt
 
 
 
-from .constants import CLIENTS, ENDPOINTS, DEFAULT_CLIENT, SEARCH_CLIENT, PLAYER_CLIENT
+from .constants import CLIENTS, ENDPOINTS, DEFAULT_CLIENT, SEARCH_CLIENT, PLAYER_CLIENT, PLAYER_CLIENTS
 
 from .version_fetcher import fetch_live_config, refresh as refresh_live_config
 
@@ -662,6 +662,40 @@ class YouTubeClient:
 
         return body
 
+    def _get_player_data(self, video_id: str) -> dict:
+        """Try multiple player clients, returning the first with working streaming URLs."""
+        body = self._player_body(video_id)
+        ios_data = None
+        for client_name in PLAYER_CLIENTS:
+            try:
+                player_data = self._post("player", body, client_name=client_name)
+                sd = player_data.get("streamingData", {})
+                formats = sd.get("formats", []) + sd.get("adaptiveFormats", [])
+                with_urls = [f for f in formats if f.get("url")]
+                if not with_urls:
+                    continue
+                if client_name in ("VISIONOS", "ANDROID_VR", "ANDROID"):
+                    return player_data
+                if client_name == "IOS" and ios_data is None:
+                    ios_data = player_data
+            except Exception:
+                continue
+        if ios_data:
+            return ios_data
+        return self._post("player", body, client_name=PLAYER_CLIENT)
+
+    def _get_android_progressive(self, video_id: str) -> dict | None:
+        """Get ANDROID progressive streaming data as 403-safe fallback."""
+        body = self._player_body(video_id)
+        try:
+            player_data = self._post("player", body, client_name="ANDROID")
+            sd = player_data.get("streamingData", {})
+            if any(f.get("url") for f in sd.get("formats", [])):
+                return player_data
+        except Exception:
+            pass
+        return None
+
 
 
     def get_video(
@@ -742,9 +776,7 @@ class YouTubeClient:
 
         if not player_data:
 
-            player_body = self._player_body(video_id)
-
-            player_data = self._post("player", player_body, client_name=PLAYER_CLIENT)
+            player_data = self._get_player_data(video_id)
 
 
 
@@ -882,9 +914,7 @@ class YouTubeClient:
 
 
 
-        player_body = self._player_body(video_id)
-
-        player_data = self._post("player", player_body, client_name=PLAYER_CLIENT)
+        player_data = self._get_player_data(video_id)
 
         details = extract_video_details(player_data)
 
@@ -916,9 +946,7 @@ class YouTubeClient:
 
 
 
-        player_body = self._player_body(video_id)
-
-        player_data = self._post("player", player_body, client_name=PLAYER_CLIENT)
+        player_data = self._get_player_data(video_id)
 
         details = extract_video_details(player_data)
 
@@ -1086,9 +1114,7 @@ class YouTubeClient:
 
         try:
 
-            player_body = self._player_body(video_id)
-
-            player_data = self._post("player", player_body, client_name=PLAYER_CLIENT)
+            player_data = self._get_player_data(video_id)
 
             tracks = extract_caption_tracks(player_data)
 
@@ -1152,9 +1178,7 @@ class YouTubeClient:
 
 
 
-        player_body = self._player_body(video_id)
-
-        player_data = self._post("player", player_body, client_name=PLAYER_CLIENT)
+        player_data = self._get_player_data(video_id)
 
         tracks = extract_caption_tracks(player_data)
 

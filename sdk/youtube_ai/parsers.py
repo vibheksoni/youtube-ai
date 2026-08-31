@@ -848,7 +848,7 @@ def extract_streaming_data(player_data: dict) -> dict:
 
             "duration_ms": f.get("approxDurationMs", 0),
 
-            "content_length": f.get("contentLength", ""),
+            "content_length": f.get("contentLength") or "",
 
             "last_modified": f.get("lastModified", ""),
 

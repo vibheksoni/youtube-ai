@@ -50,7 +50,7 @@ from .parsers import extract_transcript_params, parse_transcript_segments
 
 
 
-__version__ = "0.2.2"
+__version__ = "0.2.3"
 
 __all__ = [
 

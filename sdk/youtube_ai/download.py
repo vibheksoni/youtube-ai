@@ -29,6 +29,7 @@ from typing import Callable
 from .client import YouTubeClient
 
 from .constants import STREAM_HEADERS
+from .parsers import extract_streaming_data
 
 
 
@@ -118,7 +119,7 @@ def _format_total(fmt: dict) -> int | None:
 
     try:
 
-        value = int(fmt.get("content_length") or 0)
+        value = int(fmt.get("content_length") or 0) if fmt.get("content_length") else 0
 
     except (TypeError, ValueError):
 
@@ -152,7 +153,7 @@ def _download_ranged(
 
     downloaded = destination.stat().st_size if destination.exists() else 0
 
-    if total is not None and downloaded > total:
+    if total and downloaded > total:
 
         destination.unlink()
 
@@ -512,25 +513,28 @@ def select_best_format(
 
             fmt for fmt in adaptive
 
-            if fmt.get("has_audio") and not fmt.get("has_video")
+            if fmt.get("has_audio") and not fmt.get("has_video") and fmt.get("url")
 
         ]
 
-        return max(audio_formats, key=lambda fmt: fmt.get("bitrate", 0), default=None)
+        return max(audio_formats, key=lambda fmt: (
+            1 if "mp4" in fmt.get("mime_type", "") or "m4a" in fmt.get("mime_type", "") else 0,
+            fmt.get("bitrate", 0),
+        ), default=None)
 
 
 
     if not video_only and quality_value == VideoQuality.BEST.value and progressive:
 
-        return max(progressive, key=lambda fmt: fmt.get("height") or 0)
+        return max([fmt for fmt in progressive if fmt.get("url")], key=lambda fmt: fmt.get("height") or 0, default=None)
 
 
 
-    video_formats = [fmt for fmt in adaptive if fmt.get("has_video")]
+    video_formats = [fmt for fmt in adaptive if fmt.get("has_video") and fmt.get("url")]
 
     if not video_only:
 
-        video_formats.extend(fmt for fmt in progressive if fmt.get("has_video"))
+        video_formats.extend(fmt for fmt in progressive if fmt.get("has_video") and fmt.get("url"))
 
     if not video_formats:
 
@@ -626,9 +630,9 @@ def get_download_options(
 
         formats = streaming.get("formats", []) + streaming.get("adaptive_formats", [])
 
-        video_formats = [fmt for fmt in formats if fmt.get("has_video")]
+        video_formats = [fmt for fmt in formats if fmt.get("has_video") and fmt.get("url")]
 
-        audio_formats = [fmt for fmt in formats if fmt.get("has_audio") and not fmt.get("has_video")]
+        audio_formats = [fmt for fmt in formats if fmt.get("has_audio") and not fmt.get("has_video") and fmt.get("url")]
 
         qualities = sorted(
 
@@ -820,7 +824,10 @@ def download_video(
 
             ]
 
-            audio_fmt = max(audio_candidates, key=lambda fmt: fmt.get("bitrate", 0), default=None)
+            audio_fmt = max(audio_candidates, key=lambda fmt: (
+                1 if "mp4" in fmt.get("mime_type", "") or "m4a" in fmt.get("mime_type", "") else 0,
+                fmt.get("bitrate", 0),
+            ), default=None)
 
             if not audio_fmt:
 
@@ -927,6 +934,92 @@ def download_video(
             if progress_callback:
 
                 final_total = combined_total or selected_total or output.stat().st_size
+
+                progress_callback(final_total, final_total, 100)
+
+            completed = True
+
+            return output
+
+        except DownloadError as exc:
+
+            if "403" not in str(exc) and "HTTP 403" not in str(exc):
+
+                raise
+
+            android_data = client._get_android_progressive(video_id)
+
+            if not android_data:
+
+                raise
+
+            android_sd = extract_streaming_data(android_data)
+
+            android_fmt = select_best_format(
+
+                android_sd,
+
+                quality=quality,
+
+                audio_only=selected_mode == DownloadMode.AUDIO_ONLY,
+
+                video_only=selected_mode == DownloadMode.VIDEO_ONLY,
+
+            )
+
+            if not android_fmt or not android_fmt.get("url"):
+
+                raise
+
+            for part in (selected_part, audio_part):
+
+                if part and part.exists():
+
+                    part.unlink()
+
+            selected_fmt = android_fmt
+
+            audio_fmt = None
+
+            selected_total = _format_total(selected_fmt)
+
+            audio_total = None
+
+            combined_total = selected_total or 0
+
+            selected_part = output.with_name(output.name + ".part")
+
+            audio_part = None
+
+            completed = False
+
+            _download_ranged(
+
+                client._session,
+
+                client,
+
+                selected_fmt["url"],
+
+                selected_part,
+
+                selected_total,
+
+                selected_progress,
+
+            )
+
+            if clipping:
+
+                _clip_stream(ffmpeg, selected_part, output, start_time, end_time)
+
+            else:
+
+                os.replace(selected_part, output)
+
+            if progress_callback:
+
+                final_total = combined_total or output.stat().st_size
 
                 progress_callback(final_total, final_total, 100)
 
