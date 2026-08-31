@@ -790,20 +790,15 @@ def extract_streaming_data(player_data: dict) -> dict:
 
         url = f.get("url", "")
 
-        if not url:
+        cipher = f.get("signatureCipher", "") or f.get("cipher", "")
 
-
+        if not url and cipher:
 
             from urllib.parse import parse_qs
 
-            cipher = f.get("signatureCipher", "") or f.get("cipher", "")
+            qs = parse_qs(cipher)
 
-            if cipher:
-
-                qs = parse_qs(cipher)
-
-                url = qs.get("url", [""])[0]
-
+            url = qs.get("url", [""])[0]
         itag = f.get("itag", 0)
 
         mime = f.get("mimeType", "")
@@ -831,6 +826,8 @@ def extract_streaming_data(player_data: dict) -> dict:
             "itag": itag,
 
             "url": url,
+
+            "signature_cipher": cipher or "",
 
             "mime_type": mime,
 

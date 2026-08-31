@@ -103,9 +103,9 @@ _QUALITY_HEIGHTS = {
 
 
 
-_CHUNK_SIZE = 1024 * 1024
+_CHUNK_SIZE = 64 * 1024
 
-_CHUNK_RETRIES = 3
+_CHUNK_RETRIES = 5
 
 _DOWNLOAD_TIMEOUT = 30
 
@@ -144,6 +144,8 @@ def _download_ranged(
     total: int | None,
 
     progress_callback: Callable[[int, int, int], None] | None,
+
+    refresh_url: Callable[[], str] | None = None,
 
 ) -> int:
 
@@ -256,6 +258,18 @@ def _download_ranged(
                 except Exception as exc:
 
                     last_error = exc
+
+                    if "403" in str(exc) and refresh_url and attempt + 1 < _CHUNK_RETRIES:
+
+                        try:
+
+                            url = refresh_url()
+
+                            client._pin_host(url)
+
+                        except Exception:
+
+                            pass
 
                     if attempt + 1 < _CHUNK_RETRIES:
 
@@ -887,38 +901,52 @@ def download_video(
 
 
 
+            def _refresh_selected():
+                sd = client.get_streaming_data(video_id, use_cache=False)
+                fmt = select_best_format(
+                    sd,
+                    quality=quality,
+                    audio_only=selected_mode == DownloadMode.AUDIO_ONLY,
+                    video_only=selected_mode == DownloadMode.VIDEO_ONLY,
+                )
+                if fmt and fmt.get("url"):
+                    return fmt["url"]
+                return selected_fmt["url"]
+
             _download_ranged(
-
                 client._session,
-
                 client,
-
                 selected_fmt["url"],
-
                 selected_part,
-
                 selected_total,
-
                 selected_progress,
-
+                refresh_url=_refresh_selected,
             )
 
             if audio_fmt:
 
+                def _refresh_audio():
+                    sd = client.get_streaming_data(video_id, use_cache=False)
+                    candidates = [
+                        fmt for fmt in sd.get("adaptive_formats", [])
+                        if fmt.get("has_audio") and not fmt.get("has_video") and fmt.get("url")
+                    ]
+                    fmt = max(candidates, key=lambda f: (
+                        1 if "mp4" in f.get("mime_type", "") or "m4a" in f.get("mime_type", "") else 0,
+                        f.get("bitrate", 0),
+                    ), default=None)
+                    if fmt and fmt.get("url"):
+                        return fmt["url"]
+                    return audio_fmt["url"]
+
                 _download_ranged(
-
                     client._session,
-
                     client,
-
                     audio_fmt["url"],
-
                     audio_part,
-
                     audio_total,
-
                     audio_progress,
-
+                    refresh_url=_refresh_audio,
                 )
 
                 _mux_streams(ffmpeg, selected_part, audio_part, output, start_time, end_time)
@@ -1006,6 +1034,8 @@ def download_video(
                 selected_total,
 
                 selected_progress,
+
+                refresh_url=_refresh_selected,
 
             )
 

@@ -33,6 +33,8 @@ from curl_cffi import CurlOpt
 
 
 from .constants import CLIENTS, ENDPOINTS, DEFAULT_CLIENT, SEARCH_CLIENT, PLAYER_CLIENT, PLAYER_CLIENTS
+from .cipher import decipher_url
+from .version_fetcher import _fetch_player_js
 
 from .version_fetcher import fetch_live_config, refresh as refresh_live_config
 
@@ -665,23 +667,25 @@ class YouTubeClient:
     def _get_player_data(self, video_id: str) -> dict:
         """Try multiple player clients, returning the first with working streaming URLs."""
         body = self._player_body(video_id)
-        ios_data = None
         for client_name in PLAYER_CLIENTS:
             try:
                 player_data = self._post("player", body, client_name=client_name)
                 sd = player_data.get("streamingData", {})
                 formats = sd.get("formats", []) + sd.get("adaptiveFormats", [])
                 with_urls = [f for f in formats if f.get("url")]
-                if not with_urls:
-                    continue
-                if client_name in ("VISIONOS", "ANDROID_VR", "ANDROID"):
+                if with_urls:
                     return player_data
-                if client_name == "IOS" and ios_data is None:
-                    ios_data = player_data
             except Exception:
                 continue
-        if ios_data:
-            return ios_data
+        try:
+            web_data = self._post("player", body, client_name="WEB")
+            from .parsers import extract_streaming_data
+            sd = extract_streaming_data(web_data)
+            sd = self._decipher_formats(sd)
+            if any(f.get("url") for f in sd.get("formats", []) + sd.get("adaptive_formats", [])):
+                return {"streamingData": sd}
+        except Exception:
+            pass
         return self._post("player", body, client_name=PLAYER_CLIENT)
 
     def _get_android_progressive(self, video_id: str) -> dict | None:
@@ -695,6 +699,29 @@ class YouTubeClient:
         except Exception:
             pass
         return None
+
+    def _decipher_formats(self, streaming_data: dict) -> dict:
+        """Decipher signature cipher and n-parameter for all formats using WEB player JS."""
+        try:
+            js = _fetch_player_js()
+        except Exception:
+            js = ""
+        if not js:
+            return streaming_data
+        from .parsers import extract_streaming_data
+        for fmt in streaming_data.get("formats", []) + streaming_data.get("adaptive_formats", []):
+            url = fmt.get("url", "")
+            sig_cipher = fmt.get("signature_cipher", "")
+            if not url and sig_cipher:
+                from urllib.parse import parse_qs
+                qs = parse_qs(sig_cipher)
+                url = qs.get("url", [""])[0]
+            if url and (sig_cipher or "n=" in url):
+                try:
+                    fmt["url"] = decipher_url(url, sig_cipher or None, js)
+                except Exception:
+                    pass
+        return streaming_data
 
 
 

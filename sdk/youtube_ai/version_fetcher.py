@@ -222,6 +222,35 @@ def _fetch_player_sts() -> int | None:
         return None
 
 
+_player_js_cache: dict[str, Any] = {}
+
+
+def _fetch_player_js() -> str:
+    """Fetch and cache the full player JavaScript source for cipher deciphering."""
+    if _player_js_cache.get("js") and time.time() - _player_js_cache.get("ts", 0) < _CACHE_TTL:
+        return _player_js_cache["js"]
+    import requests as std_requests
+    html = _fetch_homepage_html()
+    match = re.search(r'"jsUrl"\s*:\s*"([^"]+)"', html)
+    if not match:
+        match = re.search(r'(/s/player/[a-f0-9]+/player_\w+\.js)', html)
+    if not match:
+        return ""
+    player_js_url = match.group(1)
+    if not player_js_url.startswith("http"):
+        player_js_url = "https://www.youtube.com" + player_js_url
+    response = std_requests.get(
+        player_js_url,
+        headers={"User-Agent": CLIENTS["WEB"]["userAgent"]},
+        timeout=_FETCH_TIMEOUT,
+    )
+    response.raise_for_status()
+    js = response.text
+    _player_js_cache["js"] = js
+    _player_js_cache["ts"] = time.time()
+    return js
+
+
 def fetch_live_config(force: bool = False) -> dict[str, Any]:
 
     """Fetch live InnerTube config from YouTube's homepage.
