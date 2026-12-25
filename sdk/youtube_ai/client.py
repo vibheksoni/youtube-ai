@@ -1,6 +1,6 @@
 """
 
-Core InnerTube client using curlcffi for browser-impersonated requests.
+Core InnerTube client using curl_cffi for browser-impersonated requests.
 
 No API keys needed — uses YouTube's public InnerTube API.
 
@@ -182,11 +182,18 @@ def _get_resolve_list(url: str) -> list[str]:
 
 
 
+def _clock(seconds: float) -> str:
+    """Format seconds the way YouTube shows them: 0:05, 12:30, 1:02:03."""
+    hours, rest = divmod(int(seconds), 3600)
+    minutes, secs = divmod(rest, 60)
+    return f"{hours}:{minutes:02}:{secs:02}" if hours else f"{minutes}:{secs:02}"
+
+
 class YouTubeClient:
 
     """
 
-    YouTube InnerTube client with browser impersonation via curlcffi.
+    YouTube InnerTube client with browser impersonation via curl_cffi.
 
     No API keys required. All data comes from YouTube's internal API.
 
@@ -1364,6 +1371,8 @@ class YouTubeClient:
                     "start": start,
 
                     "duration": duration,
+
+                    "start_time": _clock(start),
 
                 })
 

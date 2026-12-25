@@ -65,7 +65,7 @@ client.close()
 
 ## Using the context manager
 
-The client manages a curlcffi HTTP session. Use it as a context manager to ensure
+The client manages a curl_cffi HTTP session. Use it as a context manager to ensure
 the session is properly closed:
 
 ```python

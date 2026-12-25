@@ -107,3 +107,13 @@ def test_invalid_explicit_ffmpeg_path_fails_clearly(monkeypatch):
     with pytest.raises(DownloadError, match="YTAI_FFMPEG_PATH"):
 
         _find_ffmpeg()
+
+
+def test_transcript_xml_has_the_same_fields_as_the_native_endpoint():
+    from youtube_ai import YouTubeClient
+
+    xml = '<timedtext><body><p t="3723500" d="1500">a &amp;amp; b</p></body></timedtext>'
+    with YouTubeClient() as client:
+        assert client._parse_transcript_xml(xml) == [
+            {"text": "a & b", "start": 3723.5, "duration": 1.5, "start_time": "1:02:03"}
+        ]

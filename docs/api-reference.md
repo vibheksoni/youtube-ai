@@ -26,7 +26,7 @@ YouTubeClient(
 |-----------|------|---------|-------------|
 | `client_name` | `str` | `"ANDROID"` | InnerTube client to use. Options: `"WEB"`, `"ANDROID"`, `"IOS"`, `"MWEB"`, `"TV_EMBEDDED"`, `"WEB_EMBEDDED"` |
 | `cache` | `Cache \| None` | `None` | Custom cache instance. Creates a default `Cache()` if not provided |
-| `impersonate` | `str` | `"chrome131"` | curlcffi browser impersonation target |
+| `impersonate` | `str` | `"chrome131"` | curl_cffi browser impersonation target |
 
 #### Methods
 
@@ -373,7 +373,7 @@ endpoint with a video filter as a trending proxy.
 client.close()
 ```
 
-Close the underlying curlcffi session. Called automatically when used as a context manager.
+Close the underlying curl_cffi session. Called automatically when used as a context manager.
 
 ---
 
